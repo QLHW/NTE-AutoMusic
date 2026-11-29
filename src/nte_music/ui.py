@@ -473,6 +473,7 @@ class Ui:
             info["ind"].configure(bg=ACCENT if active else SIDEBAR)
         if key == "playlist":
             self.refresh_playlist_view()
+            self.refresh_playlist_sidebar()
         if key == "keys":
             # 每次进快捷键页都重新读一遍状态（全局键注册是异步的）
             try:
@@ -481,8 +482,7 @@ class Ui:
                 self.root.after(1200, self._refresh_gkey_rows)
             except Exception:
                 pass
-            self.refresh_playlist_sidebar()
-        elif key == "train":
+        if key == "train":
             self._refresh_train_counts()
             self._update_variant_label()
 
