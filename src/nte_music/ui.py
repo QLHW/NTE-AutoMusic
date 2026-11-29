@@ -291,6 +291,51 @@ class Ui:
         ttk.Button(bar, text="隐藏到托盘", command=self.hide).pack(side="right", padx=(0, 10), pady=10)
 
     # ------------------------------------------------------------------ 主体
+    def _scrollwrap(self, page) -> tk.Frame:
+        """把整页放进可滚动容器，返回真正用来放内容的内层 Frame。"""
+        canvas = tk.Canvas(page, bg=CARD, highlightthickness=0, bd=0)
+        bar = ttk.Scrollbar(page, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        inner = tk.Frame(canvas, bg=CARD)
+        win = canvas.create_window((0, 0), window=inner, anchor="nw")
+
+        def _resize(event) -> None:
+            canvas.itemconfigure(win, width=event.width)
+
+        def _region(_event=None) -> None:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        canvas.bind("<Configure>", _resize)
+        inner.bind("<Configure>", _region)
+        setattr(page, "_scroll_canvas", canvas)
+        setattr(page, "_scroll_inner", inner)
+        return inner
+
+    def _bind_wheel(self, widget, canvas) -> None:
+        """页面里所有控件滚轮都能滚动（只在指针位于本页时生效）。"""
+
+        def _wheel(event) -> str:
+            try:
+                delta = int(-1 * (event.delta / 120))
+                canvas.yview_scroll(delta, "units")
+            except Exception:
+                pass
+            return "break"
+
+        stack = [widget]
+        while stack:
+            cur = stack.pop()
+            try:
+                cur.bind("<MouseWheel>", _wheel, add="+")
+            except Exception:
+                pass
+            try:
+                stack.extend(cur.winfo_children())
+            except Exception:
+                pass
+
     def _build_body(self) -> None:
         body = tk.Frame(self.root, bg=BG)
         body.pack(side="top", fill="both", expand=True)
@@ -359,10 +404,19 @@ class Ui:
 
         self.np_view = NowPlayingView(self.pages["nowplaying"], self.app)
         self.np_view.pack(fill="both", expand=True)
-        self._build_page_detect(self.pages["detect"])
-        self._build_page_train(self.pages["train"])
-        self._build_page_keys(self.pages["keys"])
-        self._build_page_settings(self.pages["settings"])
+        # 长页面（检测/训练/快捷键/设置）放进可滚动容器，窗口矮时能下拉
+        for _name, _builder in (
+            ("detect", self._build_page_detect),
+            ("train", self._build_page_train),
+            ("keys", self._build_page_keys),
+            ("settings", self._build_page_settings),
+        ):
+            _page = self.pages[_name]
+            _inner = self._scrollwrap(_page)
+            _builder(_inner)
+            _canvas = getattr(_page, "_scroll_canvas", None)
+            if _canvas is not None:
+                self._bind_wheel(_inner, _canvas)
         self._build_page_log(self.pages["log"])
 
         # 全局按键：先给「录制中」用，其余按配置分发
@@ -1450,7 +1504,7 @@ class Ui:
                  bg=CARD, fg=SUB, font=("Microsoft YaHei UI", 8), anchor="w").grid(
             row=8, column=0, columnspan=4, sticky="w", pady=(2, 0))
         ttk.Button(box, text="托盘自检", command=self._on_tray_check).grid(
-            row=9, column=0, sticky="w", pady=(8, 0))
+            row=17, column=0, sticky="w", pady=(10, 4))
 
         # 重新上车时的行为
         reenter = tk.Frame(page, bg=CARD)
@@ -1513,7 +1567,7 @@ class Ui:
         self.var_game_exe = tk.StringVar(value="")
         self.game_path_entry = tk.Entry(path_row, textvariable=self.var_game_exe, bg="#f6f6f6",
                                         fg=TEXT, relief="flat", insertbackground=TEXT,
-                                        width=58, font=("Consolas", 9))
+                                        width=50, font=("Consolas", 9))
         self.game_path_entry.pack(side="left", ipady=4)
         self.btn_browse_game = ttk.Button(path_row, text="浏览…", command=self._on_browse_game)
         self.btn_browse_game.pack(side="left", padx=(8, 6))
