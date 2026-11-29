@@ -1,0 +1,14 @@
+# 运行依赖（Python 3.10+）
+numpy>=1.26
+opencv-python-headless>=4.8
+pygame>=2.5
+Pillow>=10
+pystray>=0.19
+pywin32>=306
+psutil>=5.9
+windows-capture>=1.4
+mss>=9.0
+mutagen>=1.47
+
+# 打包
+pyinstaller>=6.0

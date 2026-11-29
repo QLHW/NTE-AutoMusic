@@ -1,0 +1,38 @@
+MIT License
+
+Copyright (c) 2026 NTE-AutoMusic contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+补充说明 / Additional notice
+
+1. 本项目与《异环》(Neverness to Everness) 及其开发商、发行商无任何关联。
+   This project is not affiliated with the game "Neverness to Everness" or its
+   developers/publishers.
+
+2. 本仓库不包含任何游戏素材（截图、美术、音频）或音乐文件。用户需自行拥有
+   游戏与音乐文件的合法使用权。
+   This repository contains no game assets or music files. Users are responsible
+   for holding valid rights to the game and any music they use with it.
+
+3. 本软件仅进行屏幕截图与本地音乐播放，不修改、不注入游戏进程。
+   The software only captures the screen and plays local music; it does not
+   modify or inject into the game process.
