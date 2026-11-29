@@ -30,6 +30,7 @@ CAPTURE_BACKEND_LABELS = {
 
 DEFAULTS: dict[str, Any] = {
     # --- 音乐 ---
+    "language": "zh",            # 界面语言：zh / en
     "music_dir": "",              # 空 = <程序目录>/Music
     "playlist": [],               # 歌单顺序（相对 music_dir 的路径；空 = 按文件名扫描）
     "hidden": [],                 # 被用户从歌单里移除的曲目（相对路径）

@@ -29,6 +29,7 @@ from PIL import Image, ImageTk
 
 from . import autostart
 from . import render
+from . import i18n
 from . import shortcuts
 from . import __version__
 from .calib import crop_and_roi
@@ -350,6 +351,7 @@ class Ui:
 
         # 快捷键状态要在建页面之前就绪（快捷键页建完会立即刷新一次）
         self._capture_action: str | None = None
+        self._capture_g_action: str | None = None
         self._combo_to_action: dict[str, str] = {}
 
         self._build_page_playlist(self.pages["playlist"])
@@ -364,7 +366,32 @@ class Ui:
         self._build_page_log(self.pages["log"])
 
         # 全局按键：先给「录制中」用，其余按配置分发
-        self.root.bind_all("<KeyPress>", self._on_key, add="+")
+        # 本地快捷键：用自定义 bindtag 抢在控件类绑定之前，
+        # 否则焦点在按钮/单选上时，空格和方向键会被控件自己吃掉，看起来「快捷键不生效」
+        self.root.bind_class("AppShortcut", "<KeyPress>", self._on_key)
+        for w in self._all_widgets(self.root):
+            try:
+                tags = w.bindtags()
+                if "AppShortcut" not in tags:
+                    w.bindtags(("AppShortcut",) + tags)
+            except Exception:
+                pass
+
+        # 界面语言：按配置选中文/英文，再把静态文本换一遍
+        try:
+            i18n.set_language(str(self.app.config.get("language") or "zh"))
+            i18n.apply_to_tree(self.root)
+            if i18n.is_en():
+                self.root.title(f"{i18n.tr('异环 · 车载音乐')}  v{__version__}")
+        except Exception:
+            log.debug("应用界面语言失败", exc_info=True)
+
+        # 快捷键映射必须在这里就绪：用户没打开过快捷键页也要能用
+        try:
+            self._refresh_hotkey_rows()
+            self._refresh_gkey_rows()
+        except Exception:
+            log.debug("初始化快捷键状态失败", exc_info=True)
 
     def _nav_hover(self, key: str, entering: bool) -> None:
         if key == self._current_page:
@@ -392,6 +419,14 @@ class Ui:
             info["ind"].configure(bg=ACCENT if active else SIDEBAR)
         if key == "playlist":
             self.refresh_playlist_view()
+        if key == "keys":
+            # 每次进快捷键页都重新读一遍状态（全局键注册是异步的）
+            try:
+                self._refresh_hotkey_rows()
+                self._refresh_gkey_rows()
+                self.root.after(1200, self._refresh_gkey_rows)
+            except Exception:
+                pass
             self.refresh_playlist_sidebar()
         elif key == "train":
             self._refresh_train_counts()
@@ -675,6 +710,51 @@ class Ui:
         tk.Label(page, textvariable=self.pl_hint, bg=CARD, fg=SUB,
                  font=("Microsoft YaHei UI", 8), anchor="w").pack(fill="x", padx=26, pady=(0, 10))
 
+    # ------------------------------------------------------------------ 全局快捷键
+    def _refresh_gkey_rows(self) -> None:
+        status = self.app.gkey_status()
+        combos = self.app.gkeys()
+        for action, row in getattr(self, "_gkey_rows", {}).items():
+            combo = combos.get(action, "")
+            if self._capture_g_action == action:
+                row["value"].configure(text="请按键…", fg=ACCENT, bg="#f6f6f6")
+                row["note"].configure(text="")
+                continue
+            ok = status.get(action, True)
+            row["value"].configure(text=shortcuts.format_combo(combo) if combo else "未设置",
+                                   fg=TEXT, bg="#f6f6f6" if ok else "#ffecec")
+            if combo and not ok:
+                row["note"].configure(text="热键被占用")
+            else:
+                row["note"].configure(text="")
+
+    def _start_capture_global(self, action: str) -> None:
+        self._capture_action = None
+        self._capture_g_action = action
+        self.gkeys_hint.set(f"正在设置全局「{self._gkey_rows[action]['label']}」，按 Esc 取消")
+        self._refresh_gkey_rows()
+
+    def _clear_gkey(self, action: str) -> None:
+        self.app.set_gkey(action, "")
+        self.gkeys_hint.set("已清除该全局快捷键")
+        self._refresh_gkey_rows()
+
+    def _reset_gkeys(self) -> None:
+        self.app.reset_gkeys()
+        self._capture_g_action = None
+        self.gkeys_hint.set("已恢复全局默认")
+        self._refresh_gkey_rows()
+
+    def _finish_capture_global(self, combo: str) -> None:
+        action = self._capture_g_action
+        self._capture_g_action = None
+        ok, reason = self.app.set_gkey(action, combo)
+        if ok:
+            self.gkeys_hint.set(f"已设为 {shortcuts.format_combo(combo)}")
+        else:
+            self.gkeys_hint.set(reason)
+        self._refresh_gkey_rows()
+
     # ------------------------------------------------------------------ 快捷键页
     def _build_page_keys(self, page: tk.Frame) -> None:
         tk.Label(page, text="快捷键", bg=CARD, fg=TEXT,
@@ -705,6 +785,38 @@ class Ui:
                        command=lambda a=_action: self._clear_hotkey(a)).pack(side="left")
             self._key_rows[_action] = {"value": value, "label": label}
 
+        # ---------------- 全局快捷键（系统级） ----------------
+        tk.Frame(page, bg=CARD, height=10).pack()
+        tk.Label(page, text="全局快捷键（窗口没有焦点时也生效）", bg=CARD, fg=TEXT,
+                 font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w", padx=24, pady=(6, 2))
+        ggrid = tk.Frame(page, bg=CARD)
+        ggrid.pack(fill="x", padx=24)
+        ggrid.columnconfigure(2, weight=1)
+        self._gkey_rows: dict[str, dict] = {}
+        for i, (action, label, _d) in enumerate(shortcuts.ACTIONS, start=0):
+            if action not in shortcuts.GLOBAL_DEFAULTS:
+                continue
+            tk.Label(ggrid, text=label, bg=CARD, fg=TEXT, anchor="w",
+                     font=("Microsoft YaHei UI", 9)).grid(row=i, column=0, sticky="w", pady=3)
+            value = tk.Label(ggrid, text="", bg="#f6f6f6", fg=TEXT, width=16, anchor="w",
+                             padx=8, pady=3, font=("Consolas", 9))
+            value.grid(row=i, column=1, sticky="w", padx=(60, 10), pady=3)
+            btns = tk.Frame(ggrid, bg=CARD)
+            btns.grid(row=i, column=2, sticky="w")
+            ttk.Button(btns, text="更改", width=6,
+                       command=lambda a=action: self._start_capture_global(a)).pack(side="left", padx=(0, 6))
+            ttk.Button(btns, text="清除", width=6,
+                       command=lambda a=action: self._clear_gkey(a)).pack(side="left")
+            note = tk.Label(ggrid, text="", bg=CARD, fg=ACCENT,
+                            font=("Microsoft YaHei UI", 8), anchor="w")
+            note.grid(row=i, column=3, sticky="w", padx=(10, 0))
+            self._gkey_rows[action] = {"value": value, "note": note, "label": label}
+        bar2 = tk.Frame(page, bg=CARD)
+        bar2.pack(fill="x", padx=24, pady=(8, 0))
+        ttk.Button(bar2, text="恢复全局默认", command=self._reset_gkeys).pack(side="left")
+        self.gkeys_hint = tk.StringVar(value="")
+        tk.Label(bar2, textvariable=self.gkeys_hint, bg=CARD, fg=GREEN,
+                 font=("Microsoft YaHei UI", 8)).pack(side="left", padx=(10, 0))
         tk.Frame(page, bg=CARD, height=8).pack()
         bar = tk.Frame(page, bg=CARD)
         bar.pack(fill="x", padx=24, pady=(10, 0))
@@ -719,6 +831,8 @@ class Ui:
             anchor="w", padx=24, pady=(14, 0))
 
         self._refresh_hotkey_rows()
+        self._refresh_gkey_rows()
+        self.root.after(1500, self._refresh_gkey_rows)  # 等全局热键注册结果
 
     def _refresh_hotkey_rows(self) -> None:
         mapping = self.app.hotkeys()
@@ -746,10 +860,32 @@ class Ui:
         self.keys_hint.set("已恢复默认")
         self._refresh_hotkey_rows()
 
+    def _all_widgets(self, root) -> list:
+        out = [root]
+        try:
+            for child in root.winfo_children():
+                out.extend(self._all_widgets(child))
+        except Exception:
+            pass
+        return out
+
     def _on_key(self, event):
         keysym = (getattr(event, "keysym", "") or "").lower()
 
-        # 录制模式：这一下按键就是新快捷键
+        # 录制模式（全局）：这一下按键就是新的系统级热键
+        if getattr(self, "_capture_g_action", None):
+            if keysym == "escape":
+                self._capture_g_action = None
+                self.gkeys_hint.set("已取消")
+                self._refresh_gkey_rows()
+                return "break"
+            combo = shortcuts.normalize_event(event)
+            if not combo:
+                return "break"
+            self._finish_capture_global(combo)
+            return "break"
+
+        # 录制模式（本地）：这一下按键就是新快捷键
         if self._capture_action:
             action = self._capture_action
             if keysym == "escape":
@@ -1283,6 +1419,19 @@ class Ui:
         tk.Label(box, textvariable=self.autostart_hint, bg=CARD, fg=SUB,
                  font=("Microsoft YaHei UI", 8), anchor="w", justify="left").grid(
             row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
+        # 界面语言
+        self.var_language = tk.StringVar(value="zh")
+        lang_row = tk.Frame(box, bg=CARD)
+        lang_row.grid(row=9, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        tk.Label(lang_row, text="界面语言 / Language", bg=CARD, fg=TEXT,
+                 font=("Microsoft YaHei UI", 9)).pack(side="left", padx=(0, 10))
+        for value, label in (("zh", "中文"), ("en", "English")):
+            tk.Radiobutton(lang_row, text=label, value=value, variable=self.var_language,
+                           command=self._on_language, bg=CARD, fg=TEXT, activebackground=CARD,
+                           activeforeground=TEXT, selectcolor="#ffffff", bd=0,
+                           highlightthickness=0, anchor="w",
+                           font=("Microsoft YaHei UI", 9)).pack(side="left", padx=(0, 16))
 
         # 关闭窗口时的行为
         self.var_hide_mode = tk.StringVar(value="taskbar")
@@ -2417,6 +2566,16 @@ class Ui:
         ttk.Button(bar, text="绑定这个", style="Accent.TButton", command=choose).pack(side="right")
         ttk.Button(bar, text="取消", command=win.destroy).pack(side="right", padx=(0, 8))
         tree.bind("<Double-1>", choose)
+    def _on_language(self) -> None:
+        code = self.var_language.get()
+        self.app.set_language(code)
+        i18n.set_language(code)
+        try:
+            i18n.apply_to_tree(self.root)
+            self.root.title(f"{i18n.tr('异环 · 车载音乐')}  v{__version__}")
+        except Exception:
+            log.debug("切换语言失败", exc_info=True)
+
     def _on_keep_manual(self) -> None:
         self.app.set_keep_manual_on_exit(bool(self.var_keep_manual.get()))
 
@@ -2438,6 +2597,7 @@ class Ui:
             self.var_hide_mode.set(self._close_mode())
             self.var_startmini.set(bool(c.get("start_minimized", True)))
             self.var_keep_manual.set(bool(c.get("keep_manual_on_exit", True)))
+            self.var_language.set(str(c.get("language") or "zh"))
             self._refresh_bind_status()
             self.var_fade_in.set(float(c.get("fade_in_sec", 0.8)))
             self.var_fade_out.set(float(c.get("fade_out_sec", 1.5)))

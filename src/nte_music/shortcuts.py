@@ -57,12 +57,21 @@ _MOD_ORDER = ("ctrl", "alt", "shift")
 
 
 def normalize_event(event) -> str:
-    """把 Tk 的按键事件变成 "ctrl+alt+space" 这种规范字符串。"""
+    """把 Tk 的按键事件变成 "ctrl+alt+space" 这种规范字符串。
+
+    Windows 下 Tk 的 state 位和 X11 不一样：
+      · Alt 只在 0x20000（AltGr/左侧 Alt 都是这个）；
+      · 0x0008 是 Mod1，在 Windows 上会被 NumLock/滚动锁定之类的东西带上，
+        之前把 0x0008 也当成 Alt，结果「只按空格」被识别成「alt+space」。
+    """
+    import sys
+
     state = int(getattr(event, "state", 0) or 0)
     mods = []
     if state & 0x0004:
         mods.append("ctrl")
-    if state & 0x0008 or state & 0x20000:
+    alt_bit = 0x20000 if sys.platform.startswith("win") else 0x0008
+    if state & alt_bit:
         mods.append("alt")
     if state & 0x0001:
         mods.append("shift")
@@ -111,3 +120,23 @@ def find_conflict(mapping: dict[str, str], combo: str, skip_action: str = "") ->
         if action != skip_action and value and value == combo:
             return action
     return None
+
+# 全局快捷键默认值（系统级，窗口没焦点也生效；容易和别的软件冲突，所以默认留空更保守）
+GLOBAL_DEFAULTS: dict[str, str] = {
+    "play_pause": "ctrl+alt+p",
+    "prev": "ctrl+alt+left",
+    "next": "ctrl+alt+right",
+    "vol_up": "ctrl+alt+up",
+    "vol_down": "ctrl+alt+down",
+    "favorite": "ctrl+alt+l",
+}
+
+
+def sanitize_global(mapping: dict | None) -> dict[str, str]:
+    """全局键位表：只保留合法的 action，缺的用默认值。"""
+    result = dict(GLOBAL_DEFAULTS)
+    if isinstance(mapping, dict):
+        for action, combo in mapping.items():
+            if action in GLOBAL_DEFAULTS and isinstance(combo, str):
+                result[action] = combo.strip().lower()
+    return result

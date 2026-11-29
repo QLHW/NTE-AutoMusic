@@ -171,14 +171,70 @@ class App:
 
     # ------------------------------------------------------------------ 运行
     def _start_hotkey(self) -> None:
-        """全局热键兜底：托盘图标找不到时，Ctrl+Alt+M 也能把窗口叫回来。"""
+        """注册全局快捷键（系统级）。"""
         try:
-            from .hotkey import GlobalHotkey
+            from . import shortcuts
+            from .hotkey import GlobalHotkeys
 
-            self.hotkey = GlobalHotkey(lambda: self.ui.root.after(0, self.show_window))
-            self.hotkey.start()
+            def dispatch(action: str) -> None:
+                try:
+                    self.ui.root.after(0, self.ui._run_hotkey_action, action)
+                except Exception:
+                    pass
+
+            def changed() -> None:
+                try:
+                    self.ui.root.after(0, self.ui._refresh_gkey_rows)
+                except Exception:
+                    pass
+
+            self.global_hotkeys = GlobalHotkeys(dispatch, on_change=changed)
+            self.global_hotkeys.start(shortcuts.sanitize_global(self.config.get("gkeys")))
         except Exception:
-            log.debug("启动全局热键失败", exc_info=True)
+            log.debug("启动全局快捷键失败", exc_info=True)
+
+    def gkeys(self) -> dict[str, str]:
+        from . import shortcuts
+
+        return shortcuts.sanitize_global(self.config.get("gkeys"))
+
+    def gkey_status(self) -> dict[str, bool]:
+        try:
+            return self.global_hotkeys.status()
+        except Exception:
+            return {}
+
+    def set_gkey(self, action: str, combo: str) -> tuple[bool, str]:
+        """设置一个全局快捷键；被占用/冲突时返回 (False, 原因)。"""
+        from . import shortcuts
+
+        mapping = self.gkeys()
+        combo = (combo or "").strip().lower()
+        if combo:
+            from .hotkey import combo_to_mods_vk
+
+            if combo_to_mods_vk(combo) is None:
+                return False, "这个组合键无法注册（需要 Ctrl/Alt/Shift + 字母或方向键）"
+            for other, value in mapping.items():
+                if other != action and value == combo:
+                    return False, f"和「{shortcuts.LABELS.get(other, other)}」的全局键重复"
+        mapping[action] = combo
+        self.config["gkeys"] = mapping
+        self.config.save()
+        try:
+            self.global_hotkeys.reregister(mapping)
+        except Exception:
+            pass
+        log.info("全局快捷键：%s -> %s", action, combo or "（未设置）")
+        return True, ""
+
+    def reset_gkeys(self) -> None:
+        self.config["gkeys"] = {}
+        self.config.save()
+        try:
+            self.global_hotkeys.reregister(self.gkeys())
+        except Exception:
+            pass
 
     def run(self) -> None:
         def _maybe_hide() -> None:
@@ -1160,6 +1216,12 @@ class App:
         self.engine.set_on_reenter(mode)
         log.info("重新上车时：%s", {"next": "播放下一首", "restart": "重播上次这首",
                                     "resume": "继续上次进度"}.get(mode, mode))
+
+    def set_language(self, code: str) -> None:
+        """界面语言：zh / en。静态文本立即切换，动态生成的文字重启后统一。"""
+        self.config["language"] = "en" if str(code).lower().startswith("en") else "zh"
+        self.config.save()
+        log.info("界面语言：%s", self.config["language"])
 
     def set_keep_manual_on_exit(self, flag: bool) -> None:
         """判定逻辑：手动播放的歌，下车（仪表盘消失）是否自动停止。"""

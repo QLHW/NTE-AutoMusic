@@ -1,5 +1,25 @@
 # 发布到 GitHub 的步骤
 
+## Publishing to GitHub (English summary)
+
+`github-repo\` is a ready-to-publish repository (no `git` / `gh` needed to prepare it).
+Pick whichever is easier:
+
+1. **Web upload** — <https://github.com/new> → name `NTE-AutoMusic`, Public, no README →
+   "uploading an existing file" → drag everything **inside** `github-repo\` → Commit.
+2. **Git CLI** — install Git, then:
+   `git init && git add . && git commit -m "init" && git branch -M main`,
+   `git remote add origin <url>`, `git push -u origin main`.
+3. **GitHub Desktop** — Add local repository → Publish repository.
+
+After uploading:
+- Description: `Auto-play local music while driving in Neverness to Everness — pure screen capture, no injection`
+- Topics: `python` `tkinter` `pygame` `screen-capture` `template-matching` `windows`
+- Put the portable zip (≈175 MB) under **Releases**, never commit it into git
+- The repo intentionally contains **no game assets and no music files**
+
+---
+
 > 这台机器**没有安装 git / gh**，所以仓库已经整理好放在 `github-repo\` 目录里，
 > 你任选下面一种方式上传即可。
 
@@ -96,3 +116,50 @@ git push -u origin main
   运行 `tools\make_icon.py` 或直接替换 `assets\app.png` / `app.ico`
 - 想加 CI（自动跑三个测试）→ 说一声，我加 `.github/workflows/tests.yml`
 - 想加英文 README → 说一声，我补 `README.en.md`
+
+---
+
+## 已有仓库时如何更新（日常改动）
+
+### A. 网页更新（不需要装任何东西）
+
+1. 打开你的仓库页 → **Add file → Upload files**
+2. 把 `github-repo\` 里**改动过的文件**拖进去（同名会覆盖）
+   - 改代码：拖 `src\`
+   - 改文档：拖 `README.md` / `CHANGELOG.md` / `部署文档.md` 等
+3. 下面填一句说明（例如 `fix: 修 Alt 误判，快捷键生效`）→ **Commit changes**
+
+> 网页上传只覆盖、不删除。要删文件得单独进文件页点删除。
+
+### B. Git 命令行（推荐，一条命令搞定）
+
+首次：
+
+```powershell
+winget install --id Git.Git -e --source winget      # 装 Git（一次）
+cd "…\nte-auto-music\github-repo"
+git init
+git add .
+git commit -m "feat: 初始版本 v0.16.4"
+git branch -M main
+git remote add origin https://github.com/<用户名>/NTE-AutoMusic.git
+git push -u origin main
+```
+
+之后每次更新：
+
+```powershell
+cd "…\nte-auto-music\github-repo"
+git add -A
+git commit -m "fix: 快捷键 Alt 误判 / 全局键标红"
+git push
+```
+
+首次 push 会弹浏览器登录 GitHub（Git Credential Manager 会自动装好并记住），
+或用 Personal Access Token 当密码（GitHub → Settings → Developer settings →
+Personal access tokens → Tokens (classic) → 勾 `repo`）。
+
+### C. 用本仓库自带的 zip
+
+`backups\NTE-AutoMusic-开源仓库-20261129.zip` 就是 `github-repo\` 的打包，
+解压后内容一致，适合直接拖进网页或拷到别的机器上推。
