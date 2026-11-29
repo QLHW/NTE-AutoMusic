@@ -1,4 +1,4 @@
-# NTE-AutoMusic
+# NTE-AutoMusic —— Brings a more immersive driving experience
 
 > Auto-play your local music while driving in *Neverness to Everness* (异环) — **pure screen-capture detection**, no injection, no game files touched.
 
